@@ -2,12 +2,14 @@ const { response }    = require('express');
 const bcrypt          = require('bcryptjs');
 const jwt             = require('jsonwebtoken');
 const { OAuth2Client } = require('google-auth-library');
+const crypto          = require('crypto');
 
 const User = require('../models/user');
 const {
     nombreVisible,
     validarDisplayName,
     proximoCambioNombre,
+    nombrePendiente,
     DIAS_ENTRE_CAMBIOS,
 } = require('../helpers/displayName');
 const { parsearOffset } = require('../helpers/diaLocal');
@@ -62,6 +64,18 @@ const sincronizarOffset = async (user, raw) => {
 };
 
 /**
+ * Username para una cuenta nueva de Google. Es neutro a propósito: el
+ * username viaja en algunas respuestas y no debe delatar el nombre real.
+ * Lo que ven los demás es el displayName que el usuario elige al registrarse.
+ */
+const generarUsernameGoogle = async () => {
+    for (;;) {
+        const username = `g_${crypto.randomBytes(5).toString('hex')}`;
+        if (!await User.exists({ username })) return username;
+    }
+};
+
+/**
  * Retorna solo los campos del usuario que se envían al cliente.
  * Evita exponer la contraseña hasheada u otros campos internos.
  */
@@ -74,6 +88,9 @@ const formatearUsuario = (user) => ({
     // Fecha a partir de la cual puede volver a cambiar el nombre.
     // null = puede cambiarlo ahora.
     proximoCambioNombre: proximoCambioNombre(user),
+    // true = cuenta de Google antigua que aún no ha elegido nombre visible:
+    // la app le pide uno antes de dejarla seguir. Ver helpers/displayName.js.
+    nombrePendiente: nombrePendiente(user),
     email:    user.email,
     role:     user.role,
     plan:     user.plan || 'free',
@@ -193,17 +210,24 @@ const login = async (req, res = response) => {
 /**
  * POST /api/auth/google
  * Inicia sesión o registra al usuario usando Google Sign-In.
- * Body: { token } → el ID token que entrega Google al hacer Sign-In en Flutter/web.
+ * Body: { token, displayName? }
+ *   token       → el ID token que entrega Google al hacer Sign-In en Flutter/web
+ *   displayName → nombre visible; solo hace falta al crear la cuenta
  *
  * Flujo:
  *   1. Verifica el token con Google
  *   2. Busca al usuario por googleId, luego por email
- *   3. Si no existe → crea la cuenta automáticamente
- *   4. Si existe → vincula el googleId si aún no lo tenía
- *   5. Retorna JWT propio de la app
+ *   3. Si no existe y no trae displayName → 428 { requiereNombre: true }.
+ *      La app pide el nombre y repite la llamada con el mismo token.
+ *   4. Si no existe y trae displayName → crea la cuenta con ese nombre
+ *   5. Si existe → vincula el googleId si aún no lo tenía
+ *   6. Retorna JWT propio de la app
+ *
+ * El nombre real de Google nunca se usa como nombre ni como username: los
+ * demás usuarios lo verían en el ranking sin que el titular lo haya elegido.
  */
 const googleLogin = async (req, res = response) => {
-    const { token } = req.body;
+    const { token, displayName } = req.body;
 
     try {
         // Verificar el token con Google (lanza error si es inválido o expirado)
@@ -212,7 +236,7 @@ const googleLogin = async (req, res = response) => {
             audience: googleClientIds,
         });
 
-        const { sub: googleId, email, name, picture } = ticket.getPayload();
+        const { sub: googleId, email, picture } = ticket.getPayload();
 
         // Buscar usuario existente: primero por googleId, luego por email
         // (el segundo caso vincula una cuenta existente con Google)
@@ -220,23 +244,28 @@ const googleLogin = async (req, res = response) => {
                 ?? await User.findOne({ email: email.toLowerCase() });
 
         if (!user) {
-            // Usuario nuevo: generar un username único a partir del nombre de Google
-            const base    = name.replace(/\s+/g, '').toLowerCase().substring(0, 20);
-            let username  = base;
-            let contador  = 1;
+            if (displayName === undefined || displayName === null) {
+                return res.status(428).json({
+                    ok:  false,
+                    requiereNombre: true,
+                    msg: 'Elige el nombre con el que te verán los demás.',
+                });
+            }
 
-            // Incrementar hasta encontrar un username disponible
-            while (await User.findOne({ username })) {
-                username = `${base}${contador}`;
-                contador++;
+            const validacion = validarDisplayName(displayName);
+            if (!validacion.ok) {
+                return res.status(400).json({ ok: false, requiereNombre: true, msg: validacion.msg });
             }
 
             user = new User({
-                username,
-                email:    email.toLowerCase(),
+                username:    await generarUsernameGoogle(),
+                // Elegido al registrarse: no cuenta como cambio, así que el
+                // primer cambio posterior no tiene que esperar.
+                displayName: validacion.value,
+                email:       email.toLowerCase(),
                 googleId,
-                avatar:   picture || '',
-                password: null, // sin contraseña — solo puede entrar por Google
+                avatar:      picture || '',
+                password:    null, // sin contraseña — solo puede entrar por Google
             });
 
         } else {
@@ -351,6 +380,9 @@ const cambiarPlan = async (req, res = response) => {
  * El username único no se toca; solo cambia lo que se muestra en la app.
  * Se puede cambiar una vez cada DIAS_ENTRE_CAMBIOS días. El primer cambio
  * siempre está permitido.
+ *
+ * Si el nombre está pendiente (nombrePendiente), elegirlo no cuenta como
+ * cambio: puede confirmar el que ya tiene y no arranca la espera.
  */
 const cambiarDisplayName = async (req, res = response) => {
     const user = req.user;
@@ -362,8 +394,9 @@ const cambiarDisplayName = async (req, res = response) => {
         }
 
         const nuevoNombre = validacion.value;
+        const eligiendo   = nombrePendiente(user);
 
-        if (nuevoNombre === nombreVisible(user)) {
+        if (!eligiendo && nuevoNombre === nombreVisible(user)) {
             return res.status(400).json({ ok: false, msg: 'Ese ya es tu nombre actual.' });
         }
 
@@ -376,8 +409,8 @@ const cambiarDisplayName = async (req, res = response) => {
             });
         }
 
-        user.displayName          = nuevoNombre;
-        user.displayNameChangedAt = new Date();
+        user.displayName = nuevoNombre;
+        if (!eligiendo) user.displayNameChangedAt = new Date();
         await user.save();
 
         return res.status(200).json({

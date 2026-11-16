@@ -2,7 +2,7 @@ const User        = require('../models/user');
 const WeeklyClose = require('../models/weeklyClose');
 const { otorgarMarcos }    = require('./frames');
 const { marcosPorRanking } = require('./frameRewards');
-const { nombreVisible }    = require('./displayName');
+const { nombrePublico }    = require('./displayName');
 const { filasSemana }      = require('./rankingSemanal');
 const { generarResultados } = require('./resultadoSemanal');
 const { idSemanaDe, idSemanaAnterior } = require('./semana');
@@ -47,7 +47,7 @@ const cerrarSemana = async (inicioSemana) => {
 
         const user = await User.findById(
             userId,
-            'username displayName semanasTop1 rachaTop3 ultimaSemanaTop3 active'
+            'username displayName password semanasTop1 rachaTop3 ultimaSemanaTop3 active'
         );
         if (!user || !user.active) continue;
 
@@ -79,7 +79,7 @@ const cerrarSemana = async (inicioSemana) => {
         snapshot.push({
             userId,
             username: user.username,
-            displayName: nombreVisible(user),
+            displayName: nombrePublico(user),
             position: posicion,
             xpSemana: filas[i].xpSemana,
         });

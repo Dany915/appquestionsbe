@@ -27,7 +27,7 @@ router.get('/', misAvatars);
 
 /**
  * PUT /api/avatars/equipar
- * Body: { avatarTipo: 'auto' | 'inicial' | 'catalogo', avatarId? }
+ * Body: { avatarTipo: 'google' | 'inicial' | 'catalogo', avatarId? }
  */
 router.put('/equipar', [
     body('avatarTipo')

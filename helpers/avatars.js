@@ -90,9 +90,12 @@ const CATALOGO_AVATARES = [
     { id: 'pro/lobogris_swat',        nombre: 'Lobo SWAT',       categoria: 'pro', acceso: 'pro' },
 ];
 
-// Qué eligió mostrar el usuario. 'google' no se guarda: es lo que resulta de
-// 'auto' cuando hay foto.
-const AVATAR_TIPOS = ['auto', 'inicial', 'catalogo'];
+// Qué eligió mostrar el usuario. La foto de Google solo se enseña si la eligió
+// ('google'): mostrarla a los demás sin que lo pida sería publicar un dato
+// personal sin autorización. 'auto' es el valor por defecto (no ha elegido) y
+// se pinta como iniciales. Al equipar, 'auto' se acepta como sinónimo de
+// 'google' porque es lo que mandan las versiones de la app anteriores.
+const AVATAR_TIPOS = ['auto', 'google', 'inicial', 'catalogo'];
 
 const porId = new Map(CATALOGO_AVATARES.map((a) => [a.id, a]));
 
@@ -148,10 +151,10 @@ const avatarVisible = (user) => {
     if (user?.avatarTipo === 'catalogo' && esAvatarValido(user.avatarId)) {
         return { avatar: '', avatarTipo: 'catalogo', avatarId: user.avatarId };
     }
-    if (user?.avatarTipo === 'inicial' || !foto) {
-        return { avatar: '', avatarTipo: 'inicial', avatarId: null };
+    if (user?.avatarTipo === 'google' && foto) {
+        return { avatar: foto, avatarTipo: 'google', avatarId: null };
     }
-    return { avatar: foto, avatarTipo: 'google', avatarId: null };
+    return { avatar: '', avatarTipo: 'inicial', avatarId: null };
 };
 
 /**

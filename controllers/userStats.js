@@ -3,7 +3,7 @@ const Attempt  = require('../models/attempt');
 const User     = require('../models/user');
 const { progresoNivel } = require('../helpers/leveling');
 const { cerrarSemanasPendientes } = require('../helpers/weeklyClose');
-const { nombreVisible } = require('../helpers/displayName');
+const { nombreVisible, nombrePublico } = require('../helpers/displayName');
 const { estadoRacha }   = require('../helpers/racha');
 const { avatarVisible } = require('../helpers/avatars');
 const { idSemanaDe, ventanaSemana, idSemanaAnterior } = require('../helpers/semana');
@@ -312,7 +312,7 @@ const perfilPublico = async (req, res) => {
 
     try {
         const [user, resumen, porNivelStats] = await Promise.all([
-            User.findById(userId, 'username displayName avatar avatarTipo avatarId currentStreak maxStreak lastAttemptDate utcOffsetMin xp active marcoEquipado'),
+            User.findById(userId, 'username displayName password avatar avatarTipo avatarId currentStreak maxStreak lastAttemptDate utcOffsetMin xp active marcoEquipado'),
             resumenGeneral(userId),
             statsPorNivel(userId),
         ]);
@@ -328,8 +328,7 @@ const perfilPublico = async (req, res) => {
             ok:   true,
             user: {
                 uid:           user._id,
-                username:      user.username,
-                displayName:   nombreVisible(user),
+                displayName:   nombrePublico(user),
                 // avatar, avatarTipo y avatarId ya resueltos (helpers/avatars.js)
                 ...avatarVisible(user),
                 currentStreak: racha,
@@ -396,7 +395,7 @@ const rankingSemanal = async (req, res) => {
         const ids      = [...indices].map(i => filas[i]._id);
         const usuarios = await User.find(
             { _id: { $in: ids }, active: true },
-            'username displayName avatar avatarTipo avatarId xp marcoEquipado currentStreak lastAttemptDate utcOffsetMin'
+            'username displayName password avatar avatarTipo avatarId xp marcoEquipado currentStreak lastAttemptDate utcOffsetMin'
         );
         const porId    = new Map(usuarios.map(u => [String(u._id), u]));
 
@@ -411,8 +410,7 @@ const rankingSemanal = async (req, res) => {
                 position:     i + 1,
                 // Necesario para abrir el perfil público desde el ranking
                 uid:          String(f._id),
-                username:     u?.username || 'Usuario',
-                displayName:  nombreVisible(u),
+                displayName:  nombrePublico(u),
                 ...avatarVisible(u),
                 marcoEquipado: u?.marcoEquipado || null,
                 // Plata → diamante reluciente según la racha viva (null = normal)

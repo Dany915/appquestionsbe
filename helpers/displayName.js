@@ -1,8 +1,9 @@
 /**
  * Nombre visible del usuario (label).
  *
- * `username` es el identificador único e inmutable (el que se generó desde
- * Google o el que eligió al registrarse). `displayName` es solo la etiqueta
+ * `username` es el identificador único e inmutable (el que eligió al
+ * registrarse o, en cuentas de Google, uno neutro generado al azar).
+ * `displayName` es solo la etiqueta
  * que se muestra en la app: no es única y el usuario puede cambiarla.
  * Si es null, se muestra el username.
  */
@@ -79,6 +80,28 @@ const proximoCambioNombre = (user) => {
     return proximo > new Date() ? proximo : null;
 };
 
+/**
+ * true si el usuario aún tiene que elegir su nombre visible.
+ *
+ * Solo pasa con cuentas de Google creadas antes de que se pidiera el nombre al
+ * registrarse: su username salió del nombre real de Google y, sin displayName,
+ * es lo que verían los demás. Las cuentas con contraseña eligieron su username
+ * en el registro, y las de Google nuevas ya llegan con displayName.
+ */
+const nombrePendiente = (user) => !user?.password && !user?.displayName;
+
+/**
+ * Nombre que ven los DEMÁS (ranking, perfil público, cierre semanal). Igual
+ * que nombreVisible, salvo que mientras el nombre esté pendiente no enseña el
+ * username, que en esas cuentas sale del nombre real de Google.
+ *
+ * Necesita `password` en la proyección para poder saberlo; solo se mira si
+ * existe, nunca sale de aquí.
+ */
+const NOMBRE_SIN_ELEGIR = 'Estudiante';
+const nombrePublico = (user) =>
+    nombrePendiente(user) ? NOMBRE_SIN_ELEGIR : nombreVisible(user);
+
 module.exports = {
     DIAS_ENTRE_CAMBIOS,
     MIN_LENGTH,
@@ -86,4 +109,6 @@ module.exports = {
     nombreVisible,
     validarDisplayName,
     proximoCambioNombre,
+    nombrePendiente,
+    nombrePublico,
 };

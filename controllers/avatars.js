@@ -73,9 +73,11 @@ const misAvatars = async (req, res = response) => {
 
 /**
  * PUT /api/avatars/equipar
- * Body: { avatarTipo: 'auto' | 'inicial' | 'catalogo', avatarId? }
+ * Body: { avatarTipo: 'google' | 'inicial' | 'catalogo', avatarId? }
  *
- *   auto     → foto de Google si la tiene, si no iniciales
+ *   google   → su foto de Google (si no tiene, se pintan iniciales).
+ *              'auto' se acepta como sinónimo: es lo que mandan las
+ *              versiones anteriores de la app en "Mi foto de Google".
  *   inicial  → iniciales
  *   catalogo → requiere avatarId; solo si es gratuito o lo tiene desbloqueado
  *
@@ -104,7 +106,7 @@ const equiparAvatar = async (req, res = response) => {
             user.avatarTipo = 'catalogo';
             user.avatarId   = avatarId;
         } else {
-            user.avatarTipo = avatarTipo;
+            user.avatarTipo = avatarTipo === 'auto' ? 'google' : avatarTipo;
             user.avatarId   = null;
         }
 

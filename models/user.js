@@ -144,12 +144,13 @@ const UserSchema = new Schema(
         // en cada login. Lo que el usuario ELIGE mostrar va aquí, separado,
         // para que Google no le pise la elección. Ver helpers/avatars.js.
         //
-        //   auto     → foto de Google si la tiene; si no, iniciales (default)
+        //   auto     → aún no ha elegido: iniciales (default)
+        //   google   → su foto de Google; solo si la eligió él
         //   inicial  → iniciales aunque tenga foto de Google
         //   catalogo → la ilustración indicada en avatarId
         avatarTipo: {
             type: String,
-            enum: ['auto', 'inicial', 'catalogo'],
+            enum: ['auto', 'google', 'inicial', 'catalogo'],
             default: 'auto',
         },
 
