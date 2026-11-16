@@ -19,6 +19,7 @@ class Server {
             frames:    '/api/frames',
             avatars:   '/api/avatars',
             lectura:   '/api/lectura',
+            estudio:   '/api/estudio',
         };
 
         this.conectarBD();
@@ -58,6 +59,7 @@ class Server {
         this.app.use(this.paths.frames,    require('./routes/frames'));
         this.app.use(this.paths.avatars,   require('./routes/avatars'));
         this.app.use(this.paths.lectura,   require('./routes/lectura'));
+        this.app.use(this.paths.estudio,   require('./routes/estudio'));
     }
 
     listen() {

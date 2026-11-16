@@ -2,6 +2,10 @@ const { response } = require('express');
 const mongoose    = require('mongoose');
 const Topic       = require('../models/topic');
 const Curso       = require('../models/curso');
+const { normalizarVideoYoutube } = require('../helpers/youtube');
+
+const MSG_VIDEO_INVALIDO =
+    'El "videoUrl" debe ser un enlace a un video de YouTube (youtube.com/watch?v=…, youtu.be/…, /shorts/…).';
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -53,6 +57,7 @@ const generarLabelModulo = (moduleTag) => {
  *   topicTag,        → tag único del tema, ej: "mod_1_ley_1105"
  *   label,           → texto visible para el usuario, ej: "Ley 1105"
  *   descripcion,     → (opcional) breve descripción de lo que trata el tema
+ *   videoUrl,        → (opcional) video de YouTube que explica el tema
  *   moduleTagLabel,  → (opcional) label del módulo, ej: "Módulo 1" — se auto-genera si no se envía
  *   active,          → (opcional) boolean, default true
  * }
@@ -61,7 +66,7 @@ const generarLabelModulo = (moduleTag) => {
  * Ej: si moduleTag = "modulo_1", el topicTag debe iniciar con "mod_1_"
  */
 const crearTema = async (req, res = response) => {
-    const { cursoTag, moduleTag, moduleTagLabel, topicTag, label, descripcion, orden, active } = req.body || {};
+    const { cursoTag, moduleTag, moduleTagLabel, topicTag, label, descripcion, videoUrl, orden, active } = req.body || {};
 
     // Validar cursoTag — el tema debe colgar de un curso existente
     if (!esTagValido(cursoTag)) {
@@ -147,6 +152,15 @@ const crearTema = async (req, res = response) => {
     }
 
     // Si no viene moduleTagLabel se genera automáticamente
+    // Validar videoUrl (opcional): se guarda normalizado o no se guarda
+    let safeVideoUrl = null;
+    if (typeof videoUrl === 'string' && videoUrl.trim().length > 0) {
+        safeVideoUrl = normalizarVideoYoutube(videoUrl);
+        if (!safeVideoUrl) {
+            return res.status(400).json({ ok: false, msg: MSG_VIDEO_INVALIDO });
+        }
+    }
+
     const safeModuleTagLabel = (typeof moduleTagLabel === 'string' && moduleTagLabel.trim().length > 0)
         ? moduleTagLabel.trim()
         : generarLabelModulo(moduleTag);
@@ -163,6 +177,7 @@ const crearTema = async (req, res = response) => {
             // Solo se incluye si trae contenido: los temas sin descripción
             // no guardan el campo en la base de datos.
             ...(safeDescripcion.length > 0 && { descripcion: safeDescripcion }),
+            ...(safeVideoUrl && { videoUrl: safeVideoUrl }),
         });
 
         const guardado = await nuevoTema.save();
@@ -214,7 +229,7 @@ const obtenerTemasPorModulo = async (req, res = response) => {
 
         const temas = await Topic
             .find(filtro)
-            .select('cursoTag moduleTag moduleTagLabel topicTag label descripcion orden active')
+            .select('cursoTag moduleTag moduleTagLabel topicTag label descripcion videoUrl orden active')
             // El orden manda; el label solo desempata entre temas sin orden fijado
             .sort({ orden: 1, label: 1 });
 
@@ -299,11 +314,12 @@ const obtenerModulos = async (req, res = response) => {
 
 /**
  * PUT /api/topic/:id
- * Actualiza los campos editables de un tema: label, moduleTagLabel y/o descripcion.
+ * Actualiza los campos editables de un tema: label, moduleTagLabel,
+ * descripcion, videoUrl y/u orden.
  * El topicTag y moduleTag no se pueden cambiar (son identificadores).
- * Body: { label, moduleTagLabel, descripcion }
+ * Body: { label, moduleTagLabel, descripcion, videoUrl, orden }
  *
- * Enviar "descripcion" como cadena vacía elimina la descripción del tema.
+ * Enviar "descripcion" o "videoUrl" como cadena vacía los elimina del tema.
  */
 const actualizarTema = async (req, res = response) => {
     const { id } = req.params;
@@ -312,14 +328,26 @@ const actualizarTema = async (req, res = response) => {
         return res.status(400).json({ ok: false, msg: 'El ID proporcionado no es válido.' });
     }
 
-    const { label, moduleTagLabel, descripcion, orden } = req.body || {};
+    const { label, moduleTagLabel, descripcion, videoUrl, orden } = req.body || {};
 
     // Al menos uno de los campos editables debe venir
-    if (label === undefined && moduleTagLabel === undefined && descripcion === undefined && orden === undefined) {
+    if ([label, moduleTagLabel, descripcion, videoUrl, orden].every((v) => v === undefined)) {
         return res.status(400).json({
             ok: false,
-            msg: 'Debes enviar al menos uno de estos campos: "label", "moduleTagLabel", "descripcion", "orden".',
+            msg: 'Debes enviar al menos uno de estos campos: "label", "moduleTagLabel", "descripcion", "videoUrl", "orden".',
         });
+    }
+
+    // videoUrl: cadena vacía lo quita; cualquier otra cosa tiene que ser YouTube
+    let nuevoVideo;
+    if (videoUrl !== undefined) {
+        if (typeof videoUrl !== 'string') {
+            return res.status(400).json({ ok: false, msg: 'El campo "videoUrl" debe ser un texto.' });
+        }
+        if (videoUrl.trim().length > 0) {
+            nuevoVideo = normalizarVideoYoutube(videoUrl);
+            if (!nuevoVideo) return res.status(400).json({ ok: false, msg: MSG_VIDEO_INVALIDO });
+        }
     }
 
     if (orden !== undefined && (!Number.isInteger(orden) || orden < 0)) {
@@ -364,6 +392,9 @@ const actualizarTema = async (req, res = response) => {
             // Cadena vacía → se elimina el campo del documento (no se guarda "")
             tema.descripcion = limpia.length > 0 ? limpia : undefined;
         }
+
+        // undefined elimina el campo del documento, igual que la descripción
+        if (videoUrl !== undefined) tema.videoUrl = nuevoVideo;
 
         const actualizado = await tema.save();
 

@@ -39,6 +39,11 @@ const SCORE_MINIMO_XP    = 40;   // debajo de esto → 0 XP (azar puro)
 const SCORE_XP_COMPLETA  = 70;   // desde aquí → XP completa + bonus
 const MULT_SCORE_PARCIAL = 0.4;  // entre 40% y 69% → solo el 40% de la XP base
 
+// Modo estudio, repaso y diagnóstico: la respuesta correcta se ve al momento,
+// así que cada acierto vale la mitad y no hay puerta de score ni bonus. Fallar
+// no castiga: se gana lo que se acertó. Ver calcularXpEstudio.
+const MULT_ESTUDIO = 0.5;
+
 // Límites diarios (UTC) según el plan del usuario
 //   intentosConXpPorDia: null = ilimitado. Solo consumen cupo los intentos
 //   que efectivamente ganaron XP — fallar un quiz no gasta intentos.
@@ -156,6 +161,30 @@ const calcularXpQuiz = (respuestas, scorePercent, totalGraded) => {
     };
 };
 
+/**
+ * XP de una sesión de estudio, repaso o diagnóstico.
+ *
+ * Mitad de la XP por dificultad de cada acierto, sin puerta de score ni
+ * bonus. Devuelve la misma forma que calcularXpQuiz para que la app pinte
+ * el desglose igual.
+ */
+const calcularXpEstudio = (respuestas) => {
+    const xpBase = respuestas.reduce(
+        (acc, r) => acc + (r.isCorrect ? (XP_POR_DIFICULTAD[r.difficulty] || XP_POR_DIFICULTAD[1]) : 0),
+        0
+    );
+    const respuestasCorrectas = Math.round(xpBase * MULT_ESTUDIO);
+
+    return {
+        respuestasCorrectas,
+        quizCompletado:     0,
+        scoreAlto:          0,
+        perfecto:           0,
+        multiplicadorScore: MULT_ESTUDIO,
+        total:              respuestasCorrectas,
+    };
+};
+
 // ─── Otorgar XP a un usuario ───────────────────────────────────────────────────
 
 /**
@@ -168,8 +197,11 @@ const calcularXpQuiz = (respuestas, scorePercent, totalGraded) => {
  * Solo los intentos que efectivamente ganaron XP consumen cupo diario.
  * Retorna la info necesaria para animaciones de subida de nivel/rango,
  * o null si el usuario no existe.
+ *
+ * `usaCupoIntentos: false` (modo estudio) salta el cupo de intentos del plan
+ * free y no lo gasta: estudiar nunca se bloquea. El tope diario de XP sí aplica.
  */
-const otorgarXp = async (userId, xpGanada) => {
+const otorgarXp = async (userId, xpGanada, { usaCupoIntentos = true } = {}) => {
     const user = await User.findById(userId);
     if (!user) return null;
 
@@ -185,7 +217,7 @@ const otorgarXp = async (userId, xpGanada) => {
         intentosHoy = user.xpAttemptsToday;
     }
 
-    const sinCupoIntentos =
+    const sinCupoIntentos = usaCupoIntentos &&
         limites.intentosConXpPorDia !== null && intentosHoy >= limites.intentosConXpPorDia;
 
     let xpAplicada = 0;
@@ -194,7 +226,7 @@ const otorgarXp = async (userId, xpGanada) => {
         xpAplicada = Math.min(xpGanada, disponibleHoy);
     }
 
-    const consumeIntento = xpAplicada > 0;
+    const consumeIntento = usaCupoIntentos && xpAplicada > 0;
 
     const xpAntes      = user.xp;
     const xpDespues    = xpAntes + xpAplicada;
@@ -241,5 +273,6 @@ module.exports = {
     nivelDesdeXp,
     progresoNivel,
     calcularXpQuiz,
+    calcularXpEstudio,
     otorgarXp,
 };

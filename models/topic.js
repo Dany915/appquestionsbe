@@ -53,6 +53,15 @@ const TopicSchema = new Schema(
       maxlength: 300,
     },
 
+    // Video de YouTube que explica el tema (opcional). Se guarda ya
+    // normalizado como https://www.youtube.com/watch?v=<id>: la app lo abre
+    // en YouTube, no lo reproduce dentro. Ver helpers/youtube.js.
+    // Igual que la descripción: sin video, el campo no se guarda.
+    videoUrl: {
+      type: String,
+      trim: true,
+    },
+
     // Orden de aparición dentro del módulo (menor primero).
     // Los temas se listan por este campo y, a igualdad, por label. Así el
     // orden lo decide la secuencia pedagógica y no el alfabeto: sin él,

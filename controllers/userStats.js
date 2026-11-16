@@ -97,9 +97,10 @@ const dashboard = async (req, res) => {
 
             resumenGeneral(userId),
 
-            // El nivel en el que más quizzes ha hecho
+            // El nivel en el que más quizzes ha hecho (sin los "mixto" de
+            // diagnóstico y repaso, que no son un nivel)
             Attempt.aggregate([
-                { $match: { userId } },
+                { $match: { userId, nivel: { $in: NIVEL_ORDER } } },
                 { $group: { _id: '$nivel', count: { $sum: 1 } } },
                 { $sort: { count: -1 } },
                 { $limit: 1 },

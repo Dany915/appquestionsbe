@@ -66,6 +66,8 @@ const obtenerCursos = async (req, res = response) => {
             orden:       c.orden,
             active:      c.active,
             totalTemas:  porCurso.get(c.cursoTag) || 0,
+            // true = tiene modo estudio, diagnóstico y repaso de falladas
+            modoEstudio: c.modoEstudio === true,
             ...visualDeCurso(c),
         }));
 
@@ -86,7 +88,7 @@ const obtenerCursos = async (req, res = response) => {
 
 /**
  * POST /api/curso   (solo admin)
- * Body: { cursoTag, label, descripcion, orden, active,
+ * Body: { cursoTag, label, descripcion, orden, active, modoEstudio,
  *         emoji, iconAsset, iconUrl, imagenUrl, color, colorSecundario }
  *
  * Los campos visuales son todos opcionales: se puede crear el curso solo con
@@ -94,7 +96,7 @@ const obtenerCursos = async (req, res = response) => {
  */
 const crearCurso = async (req, res = response) => {
     const {
-        cursoTag, label, descripcion, orden, active,
+        cursoTag, label, descripcion, orden, active, modoEstudio,
         emoji, iconAsset, iconUrl, imagenUrl, color, colorSecundario,
     } = req.body || {};
 
@@ -119,6 +121,7 @@ const crearCurso = async (req, res = response) => {
             descripcion:     textoOpcional(descripcion),
             orden:           typeof orden === 'number' ? orden : 0,
             active:          typeof active === 'boolean' ? active : true,
+            modoEstudio:     modoEstudio === true,
             // Visual
             emoji:           textoOpcional(emoji),
             iconAsset:       textoOpcional(iconAsset),
@@ -157,12 +160,12 @@ const actualizarCurso = async (req, res = response) => {
     }
 
     const {
-        label, descripcion, orden,
+        label, descripcion, orden, modoEstudio,
         emoji, iconAsset, iconUrl, imagenUrl, color, colorSecundario,
     } = req.body || {};
 
     const editables = {
-        label, descripcion, orden,
+        label, descripcion, orden, modoEstudio,
         emoji, iconAsset, iconUrl, imagenUrl, color, colorSecundario,
     };
 
@@ -189,6 +192,12 @@ const actualizarCurso = async (req, res = response) => {
             curso.descripcion = textoOpcional(descripcion) ?? undefined;
         }
         if (orden !== undefined) curso.orden = Number(orden) || 0;
+        if (modoEstudio !== undefined) {
+            if (typeof modoEstudio !== 'boolean') {
+                return res.status(400).json({ ok: false, msg: 'El campo "modoEstudio" debe ser true o false.' });
+            }
+            curso.modoEstudio = modoEstudio;
+        }
 
         // El emoji nunca queda vacío: es el respaldo cuando no hay icono.
         if (emoji !== undefined) curso.emoji = textoOpcional(emoji) ?? '📚';

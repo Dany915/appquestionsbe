@@ -80,7 +80,8 @@ const temasMasDificiles = async (req, res) => {
 const tiempoPorNivel = async (req, res) => {
     try {
         const stats = await Attempt.aggregate([
-            { $match: { timeTakenSecs: { $gt: 0 }, totalGraded: { $gt: 0 } } },
+            // Diagnóstico y repaso ("mixto") mezclan niveles: no cuentan aquí
+            { $match: { timeTakenSecs: { $gt: 0 }, totalGraded: { $gt: 0 }, nivel: { $in: NIVEL_ORDER } } },
             {
                 $group: {
                     _id:           '$nivel',

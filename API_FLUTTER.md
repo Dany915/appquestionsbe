@@ -274,6 +274,7 @@ GET /api/topic?moduleTag=modulo_1
       "topicTag": "mod_1_ley_1105",
       "label": "Ley 1105",
       "descripcion": "Regula el uso del espectro radioeléctrico y sus concesiones.",
+      "videoUrl": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
       "active": true
     }
   ]
@@ -282,6 +283,8 @@ GET /api/topic?moduleTag=modulo_1
 > El `_id` de cada tema es lo que se manda al crear preguntas y al generar el quiz con topicTags. El `topicTag` (string) es lo que se manda en el body de calificar.
 
 > **`descripcion` es opcional** (máx. 300 caracteres): breve resumen de lo que trata el tema. Los temas que no la tienen **no incluyen la clave** en la respuesta — no llega como cadena vacía. En Flutter tratar ausente, `null` y `""` como "sin descripción". Se muestra al mantener pulsada la tarjeta del tema.
+
+> **`videoUrl` es opcional**: el video de YouTube que explica el tema. Como `descripcion`, si el tema no tiene video la clave no viene. Siempre llega normalizado como `https://www.youtube.com/watch?v=<id>` (el backend solo acepta enlaces de YouTube). En la app se abre en la app de YouTube con `url_launcher` (`LaunchMode.externalApplication`), no se reproduce dentro: así la vista cuenta para el canal.
 
 ---
 
@@ -541,6 +544,148 @@ POST /api/quiz/calificar
 - Si `progreso.subioRango` es `true`, mostrar celebración de nuevo rango (`rangoAnterior` → `rango`).
 - `progressPercent` es el % de la barra de progreso hacia el siguiente nivel.
 - En el nivel máximo, `xpParaSubir` llega como `null` y la barra queda al 100%. **No mostrar al usuario cuál es el nivel máximo.**
+- La respuesta trae además `"modo": "examen"`. Los intentos de modo estudio, repaso y diagnóstico traen su propio modo (ver la sección siguiente).
+
+---
+
+## MODO ESTUDIO, REPASO Y DIAGNÓSTICO
+
+Aprender antes de evaluar. Tres formas de practicar que **solo existen en cursos con `modoEstudio: true`** (lo devuelve `GET /api/curso` en cada curso; hoy solo Sistemas). En un curso sin él, todo responde `403` con `modoEstudioNoDisponible: true` y la app debe ofrecer solo el quiz clásico de arriba.
+
+| Modo | Qué es | Solución | XP |
+|---|---|---|---|
+| `estudio` | Igual que el quiz (temas o módulo, nivel, cantidad) | **Tras cada pregunta**, con la explicación | Mitad por acierto |
+| `repaso` | Preguntas que el usuario falló la última vez que las respondió | Tras cada pregunta | Mitad por acierto |
+| `diagnostico` | Unas 12 preguntas de cada tema y nivel del módulo, de fácil a difícil | Al final, con el resumen por tema | Mitad por acierto |
+
+**XP de estos modos:** cada acierto vale la mitad de su XP normal; **no hay puerta del 40 % ni bonus** (fallar no deja en cero lo que sí se acertó). Cuentan para la racha, el ranking semanal y los logros, respetan el tope diario de XP y **no gastan los intentos diarios del plan free**: estudiar nunca se bloquea. `xp.multiplicadorScore` llega en `0.5`.
+
+**Funcionan por sesión** (el servidor fija la primera respuesta antes de revelar la solución, así no se puede ver la correcta y luego "acertar"):
+
+1. Crear la sesión → llegan las preguntas sin solución y un `sesionId`.
+2. `POST /api/estudio/:sesionId/responder` por cada pregunta.
+3. `POST /api/estudio/:sesionId/finalizar` → mismo resultado que `POST /api/quiz/calificar`.
+
+Las sesiones caducan a las 24 h. Las preguntas que no se respondan no cuentan; se puede finalizar en cualquier momento después de responder al menos una.
+
+### Crear sesión de estudio
+```
+POST /api/estudio
+```
+**Body** — mismos parámetros que `GET /api/quiz`:
+```json
+{ "moduleTag": "mantenimiento_equipos", "cursoTag": "sistemas_tecnologia", "nivel": "curioso", "count": 10 }
+```
+o `"topicTags": ["mant_equipos_computadores"]` en lugar de `moduleTag`. Mismos límites del plan: Genio y más de 20 preguntas son Pro (`403` con `upgradeRequired: true`).
+
+**Respuesta `201`:** igual que `GET /api/quiz` más:
+```json
+{
+  "ok": true,
+  "sesionId": "6750ab...",
+  "modo": "estudio",
+  "revelaRespuestas": true,
+  "nivel": "curioso",
+  "requested": 10,
+  "returned": 10,
+  "distribucion": { "curioso": 10 },
+  "fallback": false,
+  "questions": [ { "_id": "...", "text": "...", "options": ["..."], "topicTag": "...", "difficulty": 2, "tipo": "literal" } ]
+}
+```
+
+### Crear sesión de repaso
+```
+POST /api/estudio/repaso
+```
+**Body (todo opcional):** `{ "cursoTag": "sistemas_tecnologia", "moduleTag": "mantenimiento_equipos", "count": 10 }`. Sin filtros: todos los cursos del usuario con modo estudio.
+
+Una pregunta está "por repasar" si **la última vez** que la respondió (en cualquier modo) la falló. Al acertarla sale sola de la lista. **Respuesta:** igual que la sesión de estudio, con `"modo": "repaso"` y `"nivel": "mixto"`. Sin pendientes → `404` con `sinPendientes: true`.
+
+### Cuántas preguntas hay por repasar
+```
+GET /api/estudio/repaso?cursoTag=sistemas_tecnologia
+```
+Sin `cursoTag` usa el curso activo del usuario. Para la tarjeta "Tienes N preguntas por repasar" del inicio.
+```json
+{
+  "ok": true,
+  "disponible": true,
+  "cursoTag": "sistemas_tecnologia",
+  "total": 107,
+  "modulos": [ { "cursoTag": "sistemas_tecnologia", "moduleTag": "mantenimiento_equipos", "moduleTagLabel": "Mantenimiento de Equipos", "total": 107 } ]
+}
+```
+> `disponible: false` (con `total: 0`) si el curso no tiene modo estudio: no mostrar nada.
+
+### Crear diagnóstico de un módulo
+```
+POST /api/estudio/diagnostico
+```
+**Body:** `{ "moduleTag": "mantenimiento_equipos", "cursoTag": "sistemas_tecnologia" }`
+
+La cantidad la decide el servidor: unas 12 preguntas repartidas entre todos los temas y los niveles Curioso, Analítico y Estratega (nunca Genio: el diagnóstico es igual para todos los planes), ordenadas de fácil a difícil. **Respuesta:** igual que la sesión de estudio, con `"modo": "diagnostico"`, `"nivel": "mixto"` y `"revelaRespuestas": false`.
+
+### Responder una pregunta de la sesión
+```
+POST /api/estudio/:sesionId/responder
+```
+**Body:** `{ "questionId": "...", "selectedIndex": 1 }`
+
+**Respuesta en estudio y repaso:**
+```json
+{
+  "ok": true,
+  "questionId": "...",
+  "calificada": true,
+  "selectedIndex": 1,
+  "isCorrect": false,
+  "correctIndex": 0,
+  "feedback": "La pasta térmica se cambia cuando…",
+  "yaRespondida": false,
+  "respondidas": 3,
+  "total": 10
+}
+```
+**En diagnóstico** llegan los mismos campos **sin** `isCorrect`, `correctIndex` ni `feedback`.
+
+- **La primera respuesta es la que vale.** Si se vuelve a enviar la misma pregunta llega la ya registrada con `yaRespondida: true` (y su `selectedIndex` original). La app no debe dejar cambiar la opción después de comprobar.
+- `calificada: false` → la pregunta se desactivó mientras tanto; no cuenta.
+- `404` → la sesión no existe, es de otro usuario o caducó. `409` con `finalizada: true` → ya se finalizó.
+
+### Finalizar la sesión
+```
+POST /api/estudio/:sesionId/finalizar
+```
+**Body:** `{ "timeTakenSecs": 240 }` (opcional; el servidor lo limita al tiempo real de la sesión y a 5 min por respuesta)
+
+**Respuesta:** la misma de `POST /api/quiz/calificar` (`xp`, `progreso`, `marcosDesbloqueados`, `avatarsDesbloqueados`, `results`…) con `"modo"` del tipo de sesión. En **diagnóstico** trae además:
+```json
+"diagnostico": {
+  "correctas": 7,
+  "total": 12,
+  "porcentaje": 58,
+  "temas": [
+    {
+      "topicId": "...",
+      "topicTag": "mant_equipos_computadores",
+      "label": "Preparar el mantenimiento",
+      "correctas": 4, "total": 6, "porcentaje": 67,
+      "niveles": [ { "nivel": "curioso", "correctas": 2, "total": 2 }, { "nivel": "analitico", "correctas": 1, "total": 2 }, { "nivel": "estratega", "correctas": 1, "total": 2 } ],
+      "dominado": false,
+      "sinDatos": false,
+      "nivelSugerido": "analitico"
+    }
+  ],
+  "temaSugerido": "mant_equipos_computadores",
+  "nivelSugerido": "analitico",
+  "todoDominado": false,
+  "mensaje": "Empieza por \"Preparar el mantenimiento\" en modo estudio, nivel Analítico."
+}
+```
+- Por tema, `nivelSugerido` es el primer nivel (de fácil a difícil) con menos del 70 % de aciertos; `null` si el tema está dominado.
+- `todoDominado: true` → ofrecer ponerse a prueba con el módulo en modo examen.
+- Solo se puede finalizar una vez: una segunda llamada responde `409` y no da XP otra vez.
 
 ---
 

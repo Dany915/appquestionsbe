@@ -9,10 +9,25 @@ const AttemptSchema = new Schema(
       index: true,
     },
 
-    // Nivel de dificultad solicitado por el usuario al generar el quiz
+    // Cómo se respondió:
+    //   examen      → quiz clásico, la solución se ve al final (default:
+    //                 todos los intentos anteriores a la Fase 1 lo son)
+    //   estudio     → la solución y la explicación se ven en cada pregunta
+    //   repaso      → estudio con las preguntas que el usuario falló
+    //   diagnostico → mide qué sabe de un módulo antes de estudiarlo
+    // Ver helpers/intento.js y controllers/estudio.js.
+    modo: {
+      type: String,
+      enum: ['examen', 'estudio', 'repaso', 'diagnostico'],
+      default: 'examen',
+    },
+
+    // Nivel de dificultad solicitado por el usuario al generar el quiz.
+    // "mixto" = diagnóstico o repaso, que mezclan niveles; las estadísticas
+    // por nivel no lo cuentan.
     nivel: {
       type: String,
-      enum: ['curioso', 'analitico', 'estratega', 'genio'],
+      enum: ['curioso', 'analitico', 'estratega', 'genio', 'mixto'],
       default: 'curioso',
       index: true,
     },

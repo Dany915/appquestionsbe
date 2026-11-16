@@ -76,6 +76,7 @@ router.post('/', [...soloAdmin,
 
     body('orden').optional().isInt().withMessage('El campo "orden" debe ser un número.'),
     body('active').optional().isBoolean(),
+    body('modoEstudio').optional().isBoolean().withMessage('El campo "modoEstudio" debe ser true o false.'),
 
     validarCampos,
 ], crearCurso);
@@ -91,6 +92,7 @@ router.put('/:id', [...soloAdmin,
     body('label').optional().notEmpty().isString(),
     body('descripcion').optional().isString().isLength({ max: 200 }),
     body('orden').optional().isInt(),
+    body('modoEstudio').optional().isBoolean().withMessage('El campo "modoEstudio" debe ser true o false.'),
 
     // Identidad visual: enviar "" limpia el campo
     body('emoji').optional().isString(),

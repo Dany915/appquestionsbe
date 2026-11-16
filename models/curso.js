@@ -95,6 +95,15 @@ const CursoSchema = new Schema(
             default: 0,
         },
 
+        // Funciones de aprendizaje: modo estudio, diagnóstico por módulo y
+        // repaso de preguntas falladas. Apagado, el curso solo tiene el quiz
+        // clásico (así se queda el del concurso). Se enciende desde la BD,
+        // sin publicar versión de la app.
+        modoEstudio: {
+            type: Boolean,
+            default: false,
+        },
+
         // Permite ocultar un curso sin borrarlo
         active: {
             type: Boolean,

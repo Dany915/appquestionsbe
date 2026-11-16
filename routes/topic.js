@@ -86,6 +86,11 @@ router.post('/', [...soloAdmin,
         .optional()
         .isString().withMessage('El campo "moduleTagLabel" debe ser un texto.'),
 
+    // Enlace de YouTube; se normaliza en el controlador (helpers/youtube.js)
+    body('videoUrl')
+        .optional()
+        .isString().withMessage('El campo "videoUrl" debe ser un texto.'),
+
     body('orden')
         .optional()
         .isInt({ min: 0 }).withMessage('El campo "orden" debe ser un número entero mayor o igual a 0.'),
@@ -123,6 +128,11 @@ router.put('/:id', [...soloAdmin,
         .optional()
         .isString().withMessage('El campo "descripcion" debe ser un texto.')
         .isLength({ max: 300 }).withMessage('La descripción no puede superar los 300 caracteres.'),
+
+    // Igual que la descripción: cadena vacía quita el video.
+    body('videoUrl')
+        .optional()
+        .isString().withMessage('El campo "videoUrl" debe ser un texto.'),
 
     body('orden')
         .optional()
